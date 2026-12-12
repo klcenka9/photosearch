@@ -1,0 +1,87 @@
+# Builds the Windows package and attaches it to a draft release. Run by hand:
+# gh workflow run build-windows.yml
+name: build-windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      torch:
+        description: PyTorch build (cu126 and cu130 use an NVIDIA GPU)
+        type: choice
+        options: [cu126, cu130, cpu]
+        default: cu126
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Free disk space
+        run: Get-PSDrive -PSProvider FileSystem
+
+      - name: Set up as the README describes
+        shell: cmd
+        env:
+          PIP_NO_CACHE_DIR: "1"
+        run: |
+          python -m venv .venv || exit /b 1
+          .venv\Scripts\python -m pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/${{ inputs.torch }} || exit /b 1
+          .venv\Scripts\python -m pip install -r requirements.txt || exit /b 1
+          .venv\Scripts\python -m pip install -e . || exit /b 1
+
+      - name: Build
+        shell: cmd
+        run: build.bat
+
+      # Without a model this must end in a readable error. Anything else means
+      # a library is missing from the package.
+      - name: Smoke test
+        env:
+          HF_HUB_OFFLINE: "1"
+          HF_HOME: ${{ runner.temp }}\empty-hf
+        run: |
+          New-Item -ItemType Directory smoke | Out-Null
+          .venv\Scripts\python -c "from PIL import Image; Image.new('RGB', (64, 64), 'red').save('smoke/red.jpg')"
+          $ErrorActionPreference = "Continue"
+          $out = & dist\PhotoSearch\photosearch-cli.exe index smoke 2>&1 | Out-String
+          Write-Host $out
+          if ($out -notmatch "Could not load model" -or $out -match "Traceback") { exit 1 }
+          exit 0
+
+      - name: Window starts
+        run: |
+          $app = Start-Process dist\PhotoSearch\PhotoSearch.exe -PassThru
+          Start-Sleep -Seconds 30
+          $exited = $app.HasExited
+          if (-not $exited) { Stop-Process -Id $app.Id }
+          $log = "$env:LOCALAPPDATA\photosearch\logs\photosearch.log"
+          if (Test-Path $log) { Get-Content $log }
+          if ($exited) { Write-Host "The window closed by itself."; exit 1 }
+          if ((Test-Path $log) -and (Select-String -Path $log -Pattern Traceback)) { exit 1 }
+
+      - name: Make room
+        run: |
+          Remove-Item -Recurse -Force build
+          Get-PSDrive -PSProvider FileSystem
+
+      # A release file must be under 2 GiB, so the archive is split into volumes.
+      - name: Pack
+        run: |
+          7z a -v1900m PhotoSearch-windows-${{ inputs.torch }}.7z .\dist\PhotoSearch
+          Get-ChildItem PhotoSearch-windows-* | Format-Table Name, Length
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = (Get-ChildItem PhotoSearch-windows-*).FullName
+          gh release create "windows-${{ github.run_number }}" $files --draft --title "Windows build ${{ github.run_number }} (${{ inputs.torch }})" --notes "Download all parts, then extract the .001 file with 7-Zip."

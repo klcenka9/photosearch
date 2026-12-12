@@ -1,0 +1,17 @@
+# PhotoSearch settings. These are the defaults; a config.toml with the same keys
+# in the user data folder overrides them.
+#   Linux:   ~/.local/share/photosearch/config.toml
+#   Windows: %LOCALAPPDATA%\photosearch\config.toml
+
+# Hugging Face model id. SigLIP 2 is multilingual, so Czech queries work.
+model_id = "google/siglip2-so400m-patch16-384"
+batch_size = 8              # lower this if the GPU runs out of memory
+checkpoint_batches = 10     # save indexing progress every N batches
+top_k = 50
+rerank_candidates = 30
+# Empty = use the ANTHROPIC_API_KEY environment variable.
+anthropic_api_key = ""
+# Vision model used for reranking.
+rerank_model = "claude-opus-5-5"
+language = "en"
+thumbnail_size = 256

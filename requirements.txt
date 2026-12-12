@@ -1,0 +1,20 @@
+# Python 3.11 - 3.13. Every pin has prebuilt wheels for Linux x86_64 and Windows x86_64.
+# For a specific CPU/CUDA build of PyTorch, install torch and torchvision from the
+# matching index BEFORE this file (see README).
+torch==2.14.1
+torchvision==0.29.1
+transformers==5.27.1
+numpy==2.4.6
+pillow==13.0.0
+# Optional formats: the app skips HEIC / RAW with a warning if the import fails.
+pillow-heif==1.9.0
+rawpy==0.28.0
+platformdirs==4.14.10
+PySide6==6.9.3
+# Optional rerank step
+anthropic==2.20.0
+# Packaging and tests
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+pytest==9.2.0
+pytest-qt==4.5.0

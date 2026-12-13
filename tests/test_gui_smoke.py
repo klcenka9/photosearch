@@ -333,3 +333,20 @@ def test_theme_follows_the_system_setting(qapp):
         assert qapp.palette().color(QPalette.ColorRole.Window).lightness() > 128
     finally:
         qapp.setPalette(original)
+
+
+def test_full_graphics_card_is_shown_as_cpu(open_window, qtbot):
+    class FellBack(FakeEncoder):
+        device = "cpu"
+
+    loaded = threading.Event()
+
+    def factory(_id):
+        loaded.wait(5)  # after the window has been told there is a GPU
+        return FellBack()
+
+    window = open_window(service(factory=factory, device=lambda: "cuda"))
+    qtbot.waitUntil(lambda: window.device_label.text() == "Device: CUDA")
+    loaded.set()
+    qtbot.waitUntil(lambda: window.device_label.text() == "Device: CPU")
+    assert [title for title, _ in window.messages] == ["Graphics card memory is full"]

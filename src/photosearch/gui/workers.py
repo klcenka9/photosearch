@@ -107,6 +107,7 @@ class LockedEncoder:
         self._lock = threading.Lock()
         self.model_id: str = encoder.model_id
         self.dim: int = encoder.dim
+        self.device: str | None = getattr(encoder, "device", None)
 
     def encode_images(self, images: list[Image.Image]) -> np.ndarray:
         with self._lock:
@@ -184,7 +185,9 @@ class ModelService:
         return self._is_cached(self.model_id)
 
     def device(self) -> str:
-        return self._device()
+        """The device the loaded model is on, else the one it would get."""
+        encoder = self._encoder
+        return (encoder.device if encoder else None) or self._device()
 
     def download(self, on_progress: Callable, is_cancelled: Callable) -> None:
         self._download(self.model_id, on_progress, is_cancelled)

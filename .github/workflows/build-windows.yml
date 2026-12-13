@@ -1,5 +1,5 @@
-# Builds the Windows package and attaches it to a draft release. Run by hand:
-# gh workflow run build-windows.yml
+# Builds PhotoSearch-Setup.exe, installs and tries it on the runner, and attaches
+# it to a draft release. Run by hand: gh workflow run build-windows.yml
 name: build-windows
 
 on:
@@ -17,16 +17,13 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-
-      - name: Free disk space
-        run: Get-PSDrive -PSProvider FileSystem
 
       - name: Set up as the README describes
         shell: cmd
@@ -42,9 +39,46 @@ jobs:
         shell: cmd
         run: build.bat
 
+      # The runner has the Visual C++ runtime installed, a friend's PC may not,
+      # so the DLLs must travel with the application.
+      - name: Bundle the Visual C++ runtime
+        run: |
+          $target = "dist\PhotoSearch\_internal"
+          foreach ($dll in "msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
+            if (Test-Path "$target\$dll") { Write-Host "$dll already bundled" }
+            else {
+              Copy-Item "$env:SystemRoot\System32\$dll" $target
+              Write-Host "$dll added"
+            }
+          }
+          Remove-Item -Recurse -Force build
+          Get-PSDrive -PSProvider FileSystem
+
+      - name: Make the installer
+        run: |
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          $version = .venv\Scripts\python -c "import photosearch; print(photosearch.__version__)"
+          & $iscc /Q "/DAppVersion=$version" installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $size = (Get-Item installer-output\PhotoSearch-Setup.exe).Length
+          Write-Host "Installer size: $size bytes"
+          if ($size -ge 2GB) { Write-Host "Too large for a release file."; exit 1 }
+
+      - name: Install it
+        run: |
+          $flags = "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/LOG=install.log"
+          $setup = Start-Process installer-output\PhotoSearch-Setup.exe -ArgumentList $flags -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { Get-Content install.log -Tail 40; exit 1 }
+          Get-ChildItem "$env:LOCALAPPDATA\Programs\PhotoSearch"
+
       # Without a model this must end in a readable error. Anything else means
       # a library is missing from the package.
-      - name: Smoke test
+      - name: Smoke test the installed command line
         env:
           HF_HUB_OFFLINE: "1"
           HF_HOME: ${{ runner.temp }}\empty-hf
@@ -52,36 +86,34 @@ jobs:
           New-Item -ItemType Directory smoke | Out-Null
           .venv\Scripts\python -c "from PIL import Image; Image.new('RGB', (64, 64), 'red').save('smoke/red.jpg')"
           $ErrorActionPreference = "Continue"
-          $out = & dist\PhotoSearch\photosearch-cli.exe index smoke 2>&1 | Out-String
+          $out = & "$env:LOCALAPPDATA\Programs\PhotoSearch\photosearch-cli.exe" index smoke 2>&1 | Out-String
           Write-Host $out
           if ($out -notmatch "Could not load model" -or $out -match "Traceback") { exit 1 }
           exit 0
 
-      - name: Window starts
+      - name: The installed window starts
         run: |
-          $app = Start-Process dist\PhotoSearch\PhotoSearch.exe -PassThru
+          $app = Start-Process "$env:LOCALAPPDATA\Programs\PhotoSearch\PhotoSearch.exe" -PassThru
           Start-Sleep -Seconds 30
           $exited = $app.HasExited
           if (-not $exited) { Stop-Process -Id $app.Id }
           $log = "$env:LOCALAPPDATA\photosearch\logs\photosearch.log"
-          if (Test-Path $log) { Get-Content $log }
+          if (-not (Test-Path $log)) { Write-Host "No log was written."; exit 1 }
+          Get-Content $log
           if ($exited) { Write-Host "The window closed by itself."; exit 1 }
-          if ((Test-Path $log) -and (Select-String -Path $log -Pattern Traceback)) { exit 1 }
+          if (Select-String -Path $log -Pattern Traceback) { exit 1 }
 
-      - name: Make room
+      - name: Uninstall it
         run: |
-          Remove-Item -Recurse -Force build
-          Get-PSDrive -PSProvider FileSystem
-
-      # A release file must be under 2 GiB, so the archive is split into volumes.
-      - name: Pack
-        run: |
-          7z a -v1900m PhotoSearch-windows-${{ inputs.torch }}.7z .\dist\PhotoSearch
-          Get-ChildItem PhotoSearch-windows-* | Format-Table Name, Length
+          $dir = "$env:LOCALAPPDATA\Programs\PhotoSearch"
+          Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait
+          Start-Sleep -Seconds 10
+          if (Test-Path "$dir\PhotoSearch.exe") { Write-Host "Still installed."; exit 1 }
 
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          $files = (Get-ChildItem PhotoSearch-windows-*).FullName
-          gh release create "windows-${{ github.run_number }}" $files --draft --title "Windows build ${{ github.run_number }} (${{ inputs.torch }})" --notes "Download all parts, then extract the .001 file with 7-Zip."
+        run: >-
+          gh release create "windows-${{ github.run_number }}" installer-output\PhotoSearch-Setup.exe
+          --draft --title "Windows installer ${{ github.run_number }} (${{ inputs.torch }})"
+          --notes "Run PhotoSearch-Setup.exe. The model (about 4.5 GB) is downloaded on first start."

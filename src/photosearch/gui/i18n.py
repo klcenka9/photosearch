@@ -82,6 +82,10 @@ CZECH = {
         "Nové indexování zpracuje všechny fotky znovu, což může trvat hodiny. Pokračovat?",
     "The index was built with a different model. ": "Index byl vytvořen jiným modelem. ",
     "No GPU found": "Nenalezena grafická karta",
+    "Graphics card memory is full": "Paměť grafické karty je plná",
+    "The model did not fit on the graphics card, so the processor is used. It is much slower. Close other programs that use the card and restart PhotoSearch.":
+        "Model se nevešel do paměti grafické karty, použije se procesor. Je výrazně pomalejší. "
+        "Zavřete ostatní programy, které kartu používají, a spusťte PhotoSearch znovu.",
     "No CUDA graphics card was found, so the CPU is used. Indexing a large folder will take very long.":
         "Nebyla nalezena grafická karta s CUDA, použije se procesor. "
         "Indexování velké složky bude trvat velmi dlouho.",

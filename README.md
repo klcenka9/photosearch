@@ -115,16 +115,21 @@ The result is the folder `dist/PhotoSearch/`; copy the whole folder. It contains
 `photosearch-cli index ~/Pictures`), with `.exe` on Windows. With CUDA the folder is about 5.3 GB (measured on Linux). The model is
 not inside: it is downloaded on first start into the usual Hugging Face cache.
 
-### Windows package from GitHub
+### Windows installer from GitHub
 
-`.github/workflows/build-windows.yml` builds it on GitHub, without a Windows
-development setup:
+`.github/workflows/build-windows.yml` builds `PhotoSearch-Setup.exe` on GitHub,
+installs and starts it there, and attaches it to a draft release of the
+repository:
 
     gh workflow run build-windows.yml
     gh run watch
 
-The result is a draft release of the repository. Download all of its
-`PhotoSearch-windows-*.7z.00*` files and open the `.001` one with 7-Zip.
+That single file can be given to anyone with 64-bit Windows 10 or 11. It
+installs for the current user without administrator rights. The first start
+downloads the model (about 4.5 GB). An NVIDIA card with a current driver is used
+if there is one, otherwise the processor, which is many times slower. The file
+is not code-signed, so Windows SmartScreen asks first: "More info", then "Run
+anyway".
 
 ## Tests
 

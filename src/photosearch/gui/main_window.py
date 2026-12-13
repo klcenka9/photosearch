@@ -189,6 +189,7 @@ class MainWindow(QMainWindow):
         self.task_label = QLabel()
         self.count_label = QLabel()
         self._device = ""
+        self._gpu_full = False
         self.device_label = QLabel(tr("Device: {device}").format(device="…"))
         self.statusBar().addWidget(self.task_label, 1)
         self.statusBar().addPermanentWidget(self.count_label)
@@ -301,6 +302,17 @@ class MainWindow(QMainWindow):
         self._device = device
         self.device_label.setText(tr("Device: {device}").format(device=device.upper()))
 
+    def _note_device(self, device: str) -> None:
+        """Show where the model ended up, and say so if the GPU had no room."""
+        full = device == "cpu" and self._device == "cuda"
+        self._on_device(device)
+        if full:
+            self._gpu_full = True
+            self.show_message(
+                tr("Graphics card memory is full"),
+                tr("The model did not fit on the graphics card, so the processor is used. It is much slower. Close other programs that use the card and restart PhotoSearch."),
+            )
+
     def _on_device_error(self, error: BaseException) -> None:
         self.device_label.setText(tr("Device: unavailable"))
         self._show_error(error)
@@ -313,7 +325,9 @@ class MainWindow(QMainWindow):
         self._show_status(tr("Loading the model…"))
         self._runner.run(self.context.model.get, self._on_model_loaded, self._show_error)
 
-    def _on_model_loaded(self, _encoder) -> None:
+    def _on_model_loaded(self, encoder) -> None:
+        if encoder.device:
+            self._note_device(encoder.device)
         if self.task_label.text() == tr("Loading the model…"):
             self._show_status(tr("Ready"))
 
@@ -454,7 +468,7 @@ class MainWindow(QMainWindow):
         worker.start()
 
     def _warn_without_gpu(self) -> None:
-        if self._device != "cpu" or self._state.value("cpu_warned"):
+        if self._device != "cpu" or self._gpu_full or self._state.value("cpu_warned"):
             return
         self._state.setValue("cpu_warned", "yes")
         self.show_message(

@@ -1,6 +1,8 @@
 """SigLIP 2 image and text encoding."""
 
+import gc
 import logging
+import traceback
 from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
@@ -102,21 +104,44 @@ def _from_pretrained(loader: type, model_id: str, **options):
         return loader.from_pretrained(model_id, **options)
 
 
+def _is_out_of_memory(error: RuntimeError) -> bool:
+    """A card with no room at all fails with other errors than OutOfMemoryError."""
+    return isinstance(error, torch.cuda.OutOfMemoryError) or "out of memory" in str(error)
+
+
 class Embedder:
     """A SigLIP 2 model on the best available device."""
 
     def __init__(self, model_id: str, device: str | None = None) -> None:
-        """Load the model, downloading it on first use."""
+        """Load the model, downloading it on first use.
+
+        Unless `device` is given, a graphics card too full to hold the model is
+        given up and the processor used instead.
+        """
         self.model_id = model_id
         self.device = device or best_device()
-        dtype = torch.float16 if self.device == "cuda" else torch.float32
         try:
             self._processor = _from_pretrained(AutoProcessor, model_id)
-            model = _from_pretrained(AutoModel, model_id, dtype=dtype)
-            self._model = model.to(self.device).eval()
+            try:
+                self._model = self._load_model(model_id)
+            except RuntimeError as error:
+                if device or self.device != "cuda" or not _is_out_of_memory(error):
+                    raise
+                log.warning("GPU memory is full; using the processor instead")
+                self.device = "cpu"
+                # The traceback holds the half-moved model until it is cleared.
+                traceback.clear_frames(error.__traceback__)
+                gc.collect()
+                torch.cuda.empty_cache()
+                self._model = self._load_model(model_id)
         except (OSError, ValueError, RuntimeError) as error:
             raise ModelLoadError(f"Could not load model '{model_id}': {error}") from error
         self.dim = self._model.config.text_config.projection_size
+
+    def _load_model(self, model_id: str) -> torch.nn.Module:
+        dtype = torch.float16 if self.device == "cuda" else torch.float32
+        model = _from_pretrained(AutoModel, model_id, dtype=dtype)
+        return model.to(self.device).eval()
 
     def encode_images(self, images: list[Image.Image]) -> np.ndarray:
         """Encode images, splitting the batch if the GPU runs out of memory."""

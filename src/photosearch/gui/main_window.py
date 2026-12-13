@@ -42,7 +42,14 @@ from photosearch.config import (
     save_last_root,
     save_user_settings,
 )
-from photosearch.errors import MissingApiKeyError, ModelMismatchError, NoIndexError, RerankError
+from photosearch.errors import (
+    MissingApiKeyError,
+    ModelMismatchError,
+    NoIndexError,
+    PhotoSearchError,
+    RerankError,
+)
+from photosearch.gui.duplicates_dialog import DuplicatesDialog
 from photosearch.gui.i18n import tr
 from photosearch.gui.index_dialog import DownloadDialog, IndexDialog
 from photosearch.gui.preview_panel import PreviewPanel
@@ -149,7 +156,9 @@ class MainWindow(QMainWindow):
         self.select_button.clicked.connect(self.choose_folder)
         self.index_button = QPushButton(tr("Index / Update index"))
         self.index_button.clicked.connect(lambda: self.start_indexing())
-        for widget in (self.folder_label, self.select_button, self.index_button):
+        self.duplicates_button = QPushButton(tr("Find duplicates…"))
+        self.duplicates_button.clicked.connect(self.open_duplicates)
+        for widget in (self.folder_label, self.select_button, self.index_button, self.duplicates_button):
             layout.addWidget(widget)
         self.date_filter = QCheckBox(tr("Filter by EXIF date"))
         self.date_from = QDateEdit(QDate.currentDate().addYears(-1))
@@ -207,6 +216,7 @@ class MainWindow(QMainWindow):
         file_menu = self.menuBar().addMenu(tr("&File"))
         self.select_action = file_menu.addAction(tr("Select folder…"), self.choose_folder)
         self.reindex_action = file_menu.addAction(tr("Re-index…"), lambda: self.confirm_reindex())
+        file_menu.addAction(tr("Find duplicates…"), self.open_duplicates)
         file_menu.addSeparator()
         file_menu.addAction(tr("Quit"), self.close)
         settings_menu = self.menuBar().addMenu(tr("&Settings"))
@@ -747,6 +757,27 @@ class MainWindow(QMainWindow):
         if photo:
             event.acceptProposedAction()
             self.search_by_photo(photo)
+
+    # --- duplicates ------------------------------------------------------
+
+    def open_duplicates(self) -> None:
+        if self.folder is None or not self.indexed_count:
+            self.show_message(tr("No folder"), tr("Select and index a photo folder first."))
+            return
+        if self._index_worker is not None:
+            self._show_status(tr("Wait for indexing to finish before looking for duplicates."))
+            return
+        try:
+            dialog = DuplicatesDialog(self.folder, self.context.paths.data_dir, self)
+        except PhotoSearchError as error:
+            self._show_error(error)
+            return
+        dialog.exec()
+        dialog.deleteLater()
+        self._search_request += 1  # shown results may point to removed files
+        self.results.set_results([])
+        self.preview.show_result(None)
+        self.refresh_library()
 
     # --- updates ---------------------------------------------------------
 

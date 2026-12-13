@@ -87,6 +87,29 @@ def test_update_is_offered(open_window, qtbot):
     qtbot.waitUntil(lambda: any(box.isVisible() for box in window.findChildren(QMessageBox)))
 
 
+def test_duplicates_dialog_removes_only_ticked_copy(open_window, photos, qtbot, monkeypatch):
+    import shutil
+
+    from photosearch.gui.duplicates_dialog import DuplicatesDialog
+
+    shutil.copy2(photos.root / "zelená.jpg", photos.root / "zelená kopie.jpg")
+    window = open_window()
+    window.set_folder(photos.root)
+    window.start_indexing()
+    qtbot.waitUntil(lambda: window.indexed_count == 4 and window._index_worker is None)
+    trashed = []
+    dialog = DuplicatesDialog(
+        window.folder, window.context.paths.data_dir, window,
+        trash=lambda path: trashed.append(path.name) or True,
+    )
+    dialog.by_date.setChecked(False)  # the test images carry no EXIF date
+    monkeypatch.setattr(dialog, "confirm", lambda count, whole: count == 1 and whole == 0)
+    assert dialog.ticked() == ["zelená kopie.jpg"]
+    dialog.delete_ticked()
+    assert trashed == ["zelená kopie.jpg"]
+    assert "zelená kopie.jpg" not in dialog.records
+
+
 def test_window_opens(open_window, qtbot):
     window = open_window()
     assert window.isVisible()

@@ -151,3 +151,10 @@ Windows.
   offers to install it. Nothing is installed without your confirmation.
   To publish an update: raise the version in `src/photosearch/__init__.py` and
   `pyproject.toml`, run the `build-windows` workflow, publish its draft release.
+
+## Duplicate photos
+
+**Find duplicates…** groups indexed photos with the same file size and/or EXIF
+capture date (index the folder first). Only byte-identical copies are ticked in
+advance. Ticked files are moved to the system trash after a confirmation; nothing
+is ever deleted permanently.

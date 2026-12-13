@@ -1,5 +1,6 @@
 """SigLIP 2 image and text encoding."""
 
+import contextlib
 import gc
 import logging
 import traceback
@@ -104,19 +105,14 @@ def _from_pretrained(loader: type, model_id: str, **options):
         return loader.from_pretrained(model_id, **options)
 
 
-def _is_out_of_memory(error: RuntimeError) -> bool:
-    """A card with no room at all fails with other errors than OutOfMemoryError."""
-    return isinstance(error, torch.cuda.OutOfMemoryError) or "out of memory" in str(error)
-
-
 class Embedder:
     """A SigLIP 2 model on the best available device."""
 
     def __init__(self, model_id: str, device: str | None = None) -> None:
         """Load the model, downloading it on first use.
 
-        Unless `device` is given, a graphics card too full to hold the model is
-        given up and the processor used instead.
+        Unless `device` is given, a graphics card that cannot run the model (too
+        full, or too old or new for this PyTorch) is given up for the processor.
         """
         self.model_id = model_id
         self.device = device or best_device()
@@ -124,15 +120,19 @@ class Embedder:
             self._processor = _from_pretrained(AutoProcessor, model_id)
             try:
                 self._model = self._load_model(model_id)
+                if self.device == "cuda":
+                    self.encode_text("test")  # an unsupported card fails only here
             except RuntimeError as error:
-                if device or self.device != "cuda" or not _is_out_of_memory(error):
+                if device or self.device != "cuda":
                     raise
-                log.warning("GPU memory is full; using the processor instead")
+                log.warning("Cannot use the GPU, using the processor instead: %s", error)
                 self.device = "cpu"
-                # The traceback holds the half-moved model until it is cleared.
+                # The traceback holds the model on the GPU until it is cleared.
                 traceback.clear_frames(error.__traceback__)
+                self._model = None
                 gc.collect()
-                torch.cuda.empty_cache()
+                with contextlib.suppress(RuntimeError):
+                    torch.cuda.empty_cache()
                 self._model = self._load_model(model_id)
         except (OSError, ValueError, RuntimeError) as error:
             raise ModelLoadError(f"Could not load model '{model_id}': {error}") from error

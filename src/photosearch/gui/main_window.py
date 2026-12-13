@@ -189,7 +189,7 @@ class MainWindow(QMainWindow):
         self.task_label = QLabel()
         self.count_label = QLabel()
         self._device = ""
-        self._gpu_full = False
+        self._gpu_failed = False
         self.device_label = QLabel(tr("Device: {device}").format(device="…"))
         self.statusBar().addWidget(self.task_label, 1)
         self.statusBar().addPermanentWidget(self.count_label)
@@ -303,14 +303,14 @@ class MainWindow(QMainWindow):
         self.device_label.setText(tr("Device: {device}").format(device=device.upper()))
 
     def _note_device(self, device: str) -> None:
-        """Show where the model ended up, and say so if the GPU had no room."""
-        full = device == "cpu" and self._device == "cuda"
+        """Show where the model ended up, and say so if the GPU was given up."""
+        failed = device == "cpu" and self._device == "cuda"
         self._on_device(device)
-        if full:
-            self._gpu_full = True
+        if failed:
+            self._gpu_failed = True
             self.show_message(
-                tr("Graphics card memory is full"),
-                tr("The model did not fit on the graphics card, so the processor is used. It is much slower. Close other programs that use the card and restart PhotoSearch."),
+                tr("The graphics card cannot be used"),
+                tr("The model cannot run on this graphics card (not enough free memory, or the card is not supported), so the processor is used. It is much slower."),
             )
 
     def _on_device_error(self, error: BaseException) -> None:
@@ -468,7 +468,7 @@ class MainWindow(QMainWindow):
         worker.start()
 
     def _warn_without_gpu(self) -> None:
-        if self._device != "cpu" or self._gpu_full or self._state.value("cpu_warned"):
+        if self._device != "cpu" or self._gpu_failed or self._state.value("cpu_warned"):
             return
         self._state.setValue("cpu_warned", "yes")
         self.show_message(

@@ -335,7 +335,7 @@ def test_theme_follows_the_system_setting(qapp):
         qapp.setPalette(original)
 
 
-def test_full_graphics_card_is_shown_as_cpu(open_window, qtbot):
+def test_unusable_graphics_card_is_shown_as_cpu(open_window, qtbot):
     class FellBack(FakeEncoder):
         device = "cpu"
 
@@ -349,4 +349,4 @@ def test_full_graphics_card_is_shown_as_cpu(open_window, qtbot):
     qtbot.waitUntil(lambda: window.device_label.text() == "Device: CUDA")
     loaded.set()
     qtbot.waitUntil(lambda: window.device_label.text() == "Device: CPU")
-    assert [title for title, _ in window.messages] == ["Graphics card memory is full"]
+    assert [title for title, _ in window.messages] == ["The graphics card cannot be used"]

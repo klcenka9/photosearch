@@ -69,6 +69,24 @@ def search_through_gui(window, qtbot, text: str) -> None:
     qtbot.waitUntil(lambda: window.results.rowCount() > 0)
 
 
+def test_search_by_photo_ranks_similar_first(open_window, photos, qtbot):
+    window = open_window()
+    window.set_folder(photos.root)
+    index_through_gui(window, qtbot)
+    window.search_by_photo(photos.root / "léto/modrá.jpg")
+    qtbot.waitUntil(lambda: window.results.rowCount() > 0)
+    assert window.results.index(0).data(RESULT_ROLE).rel_path == "léto/modrá.jpg"
+
+
+def test_update_is_offered(open_window, qtbot):
+    from photosearch.updater import Update
+
+    window = open_window()
+    window.context.update_check = lambda: Update("9.0.0", "https://x.invalid", 1, "0")
+    window.check_for_updates()
+    qtbot.waitUntil(lambda: any(box.isVisible() for box in window.findChildren(QMessageBox)))
+
+
 def test_window_opens(open_window, qtbot):
     window = open_window()
     assert window.isVisible()

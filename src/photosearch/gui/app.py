@@ -48,6 +48,7 @@ def main() -> int:
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
 
+    from photosearch import updater
     from photosearch.gui.i18n import install_language, tr
     from photosearch.gui.main_window import AppContext, MainWindow
     from photosearch.gui.theme import apply_theme
@@ -60,7 +61,10 @@ def main() -> int:
     settings = load_settings()
     apply_theme(application)
     install_language(application, settings.language)
-    window = MainWindow(AppContext(paths, settings, ModelService(settings.model_id)))
+    context = AppContext(paths, settings, ModelService(settings.model_id))
+    if sys.platform == "win32" and getattr(sys, "frozen", False):
+        context.update_check = updater.check  # only an installed copy can be replaced
+    window = MainWindow(context)
 
     def report(kind, value, traceback) -> None:
         log.error("Unhandled error", exc_info=(kind, value, traceback))

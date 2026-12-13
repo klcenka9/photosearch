@@ -142,3 +142,12 @@ anyway".
 On Windows use `.venv\Scripts\python`. GitHub Actions
 (`.github/workflows/ci.yml`) runs the tests with CPU PyTorch on Ubuntu and
 Windows.
+
+## Search by photo and updates
+
+- **Search by photo…** (or drop a photo on the window, or right-click a result >
+  Find similar photos) shows the photos that look like it. AI rerank is not used.
+- The installed Windows application asks GitHub for a newer release at startup and
+  offers to install it. Nothing is installed without your confirmation.
+  To publish an update: raise the version in `src/photosearch/__init__.py` and
+  `pyproject.toml`, run the `build-windows` workflow, publish its draft release.

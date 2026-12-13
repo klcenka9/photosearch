@@ -42,3 +42,16 @@ Name: "{autodesktop}\PhotoSearch"; Filename: "{app}\PhotoSearch.exe"; Tasks: des
 
 [Run]
 Filename: "{app}\PhotoSearch.exe"; Description: "{cm:LaunchProgram,PhotoSearch}"; Flags: nowait postinstall skipifsilent
+; The application's own updater passes /UPDATE: start it again afterwards.
+Filename: "{app}\PhotoSearch.exe"; Flags: nowait; Check: IsUpdate
+
+[Code]
+function IsUpdate: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/UPDATE') = 0 then
+      Result := True;
+end;

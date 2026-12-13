@@ -8,6 +8,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QDate, QEvent, QSettings, Qt, QUrl
 from PySide6.QtGui import (
+    QAction,
     QDesktopServices,
     QDragEnterEvent,
     QDropEvent,
@@ -33,7 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from photosearch import __version__
+from photosearch import __version__, imaging, updater
 from photosearch.config import (
     AppPaths,
     Settings,
@@ -72,6 +73,7 @@ class AppContext:
     settings: Settings
     model: ModelService
     reranker: Callable = rerank  # replaced in tests: it calls the network
+    update_check: Callable | None = None  # set only in the installed application
 
 
 class MainWindow(QMainWindow):
@@ -131,7 +133,9 @@ class MainWindow(QMainWindow):
         self.search_button.clicked.connect(self.run_search)
         row = QHBoxLayout()
         row.addWidget(self.query, stretch=1)
-        for widget in (self.top_k, self.rerank, self.search_button):
+        self.photo_button = QPushButton(tr("Search by photo…"))
+        self.photo_button.clicked.connect(self.choose_photo)
+        for widget in (self.top_k, self.rerank, self.search_button, self.photo_button):
             row.addWidget(widget)
         return row
 
@@ -183,6 +187,10 @@ class MainWindow(QMainWindow):
         self.grid.setModel(self.results)
         self.grid.selectionModel().currentChanged.connect(self._on_current_changed)
         self.grid.doubleClicked.connect(self._open_result)
+        self.grid.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
+        similar = QAction(tr("Find similar photos"), self.grid)
+        similar.triggered.connect(self._find_similar)
+        self.grid.addAction(similar)
         return self.grid
 
     def _build_status_bar(self) -> None:
@@ -205,6 +213,8 @@ class MainWindow(QMainWindow):
         self.settings_action = settings_menu.addAction(tr("Settings…"), self.open_settings)
         help_menu = self.menuBar().addMenu(tr("&Help"))
         help_menu.addAction(tr("About"), self._about)
+        if self.context.update_check:
+            help_menu.addAction(tr("Check for updates…"), lambda: self.check_for_updates(manual=True))
         help_menu.addAction(tr("Open log folder"), self._open_log_folder)
 
     def _build_shortcuts(self) -> None:
@@ -256,6 +266,8 @@ class MainWindow(QMainWindow):
         """Begin the background work that needs a visible window."""
         self._runner.run(self.context.model.device, self._on_device, self._on_device_error)
         self._runner.run(self.context.model.is_cached, self._on_model_checked, self._show_error)
+        if self.context.update_check:
+            self.check_for_updates()
 
     def _restore(self) -> None:
         geometry = self._state.value("geometry")
@@ -519,7 +531,35 @@ class MainWindow(QMainWindow):
         if self.folder is None:
             self.show_message(tr("No folder"), tr("Select and index a photo folder first."))
             return
-        self._with_model(lambda: self._launch_search(text))
+        def encode(encoder):
+            return encoder.encode_text(text)
+
+        self._with_model(lambda: self._launch_search(encode, text))
+
+    def choose_photo(self) -> None:
+        patterns = " ".join(f"*{suffix}" for suffix in sorted(imaging.ALL_EXTENSIONS))
+        name, _filter = QFileDialog.getOpenFileName(
+            self, tr("Search by photo…"), "", f"{tr('Photos')} ({patterns} {patterns.upper()})"
+        )
+        if name:
+            self.search_by_photo(Path(name))
+
+    def search_by_photo(self, photo: Path) -> None:
+        """Show the photos that look like `photo`."""
+        if self.folder is None:
+            self.show_message(tr("No folder"), tr("Select and index a photo folder first."))
+            return
+
+        def encode(encoder):
+            return encoder.encode_images([imaging.load_photo(photo).image])[0]
+
+        self.query.clear()
+        self._with_model(lambda: self._launch_search(encode, None))
+
+    def _find_similar(self) -> None:
+        current = self.grid.currentIndex()
+        if current.isValid():
+            self.search_by_photo(current.data(RESULT_ROLE).path)
 
     def _wants_rerank(self) -> bool:
         """True if the box is ticked and there is a key; explains a missing one."""
@@ -532,11 +572,12 @@ class MainWindow(QMainWindow):
             return False
         return True
 
-    def _launch_search(self, text: str) -> None:
+    def _launch_search(self, encode: Callable, text: str | None) -> None:
+        """Search for the vector `encode` makes; `text` is None for a photo query."""
         folder, data_dir = self.folder, self.context.paths.data_dir
         model, filters, top_k = self.context.model, self.filters(), self.top_k.value()
         settings = self.context.settings
-        reranking = self._wants_rerank()
+        reranking = text is not None and self._wants_rerank()
         # The model should see all its candidates even when K is smaller.
         wanted = max(top_k, settings.rerank_candidates) if reranking else top_k
         self._search_request += 1
@@ -546,7 +587,7 @@ class MainWindow(QMainWindow):
             with Store.open(folder, data_dir) as store:
                 encoder = model.get()
                 store.check_model(encoder.model_id, encoder.dim)
-                return search(store, encoder.encode_text(text), wanted, filters)
+                return search(store, encode(encoder), wanted, filters)
 
         def done(results: list[SearchResult]) -> None:
             self._searches -= 1
@@ -682,8 +723,18 @@ class MainWindow(QMainWindow):
                 return Path(url.toLocalFile())
         return None
 
+    @staticmethod
+    def _dropped_photo(event: QDragEnterEvent | QDropEvent) -> Path | None:
+        for url in event.mimeData().urls():
+            path = Path(url.toLocalFile())
+            if url.isLocalFile() and path.suffix.lower() in imaging.ALL_EXTENSIONS and path.is_file():
+                return path
+        return None
+
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
-        if self._index_worker is None and self._dropped_folder(event):
+        if self._dropped_photo(event) or (
+            self._index_worker is None and self._dropped_folder(event)
+        ):
             event.acceptProposedAction()
 
     def dropEvent(self, event: QDropEvent) -> None:
@@ -691,6 +742,68 @@ class MainWindow(QMainWindow):
         if folder:
             event.acceptProposedAction()
             self.set_folder(folder)
+            return
+        photo = self._dropped_photo(event)
+        if photo:
+            event.acceptProposedAction()
+            self.search_by_photo(photo)
+
+    # --- updates ---------------------------------------------------------
+
+    def check_for_updates(self, manual: bool = False) -> None:
+        """Offer a newer release; stay silent at startup if there is none."""
+
+        def found(update) -> None:
+            if update:
+                self._offer_update(update)
+            elif manual:
+                self._show_status(tr("PhotoSearch is up to date."))
+
+        def failed(error: BaseException) -> None:
+            if manual:
+                self._show_status(tr("Cannot check for updates."))
+
+        call = BackgroundCall(self.context.update_check, self)
+        call.succeeded.connect(found)
+        call.failed.connect(failed)
+        call.start()
+
+    def _offer_update(self, update) -> None:
+        text = tr("Version {version} is available. Download and install it now? PhotoSearch will restart.")
+        box = QMessageBox(
+            QMessageBox.Icon.Question,
+            tr("Update"),
+            text.format(version=update.version),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            self,
+        )
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+
+        def answered(button: int) -> None:
+            if button == QMessageBox.StandardButton.Yes:
+                self._download_update(update)
+
+        box.finished.connect(answered)
+        box.open()
+
+    def _download_update(self, update) -> None:
+        call = BackgroundCall(lambda: updater.download(update), self)
+        call.succeeded.connect(self._install_update)
+        call.failed.connect(lambda _error: self._show_status(tr("The update could not be downloaded.")))
+        self._show_status(tr("Downloading the update…"))
+        call.start()
+
+    def _install_update(self, installer: Path) -> None:
+        if self._index_worker is not None:
+            self.show_message(tr("Update"), tr("Indexing is running. Use Help > Check for updates when it ends."))
+            return
+        try:
+            updater.install(installer)
+        except OSError:
+            log.exception("The installer could not be started")
+            self._show_status(tr("The update could not be downloaded."))
+            return
+        self.close()
 
     # --- messages --------------------------------------------------------
 

@@ -63,6 +63,7 @@ jobs:
             $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           }
           $version = .venv\Scripts\python -c "import photosearch; print(photosearch.__version__)"
+          "APP_VERSION=$version" >> $env:GITHUB_ENV
           & $iscc /Q "/DAppVersion=$version" installer.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $size = (Get-Item installer-output\PhotoSearch-Setup.exe).Length
@@ -114,6 +115,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: >-
-          gh release create "windows-${{ github.run_number }}" installer-output\PhotoSearch-Setup.exe
-          --draft --title "Windows installer ${{ github.run_number }} (${{ inputs.torch }})"
+          gh release create "v${{ env.APP_VERSION }}" installer-output\PhotoSearch-Setup.exe
+          --draft --target "${{ github.sha }}" --title "PhotoSearch ${{ env.APP_VERSION }} (${{ inputs.torch }})"
           --notes "Run PhotoSearch-Setup.exe. The model (about 4.5 GB) is downloaded on first start."

@@ -110,6 +110,15 @@ def test_duplicates_dialog_removes_only_ticked_copy(open_window, photos, qtbot, 
     assert "zelená kopie.jpg" not in dialog.records
 
 
+def test_better_model_is_applied(open_window, qtbot, monkeypatch):
+    from PySide6.QtWidgets import QInputDialog
+
+    window = open_window()
+    monkeypatch.setattr(QInputDialog, "getItem", lambda *args: (args[3][2], True))
+    window.choose_model()
+    assert window.context.settings.model_id == "google/siglip2-giant-opt-patch16-384"
+
+
 def test_window_opens(open_window, qtbot):
     window = open_window()
     assert window.isVisible()

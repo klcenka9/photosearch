@@ -6,7 +6,7 @@ from types import ModuleType
 
 from photosearch.errors import ModelLoadError
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 
 def import_embedder() -> ModuleType:

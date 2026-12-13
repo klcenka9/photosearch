@@ -19,11 +19,20 @@ from photosearch.gui.i18n import LANGUAGES, tr
 
 # Multilingual SigLIP 2 models with a fixed input size.
 MODELS = (
+    "google/siglip2-giant-opt-patch16-384",
     "google/siglip2-so400m-patch16-384",
     "google/siglip2-so400m-patch16-512",
     "google/siglip2-so400m-patch14-384",
     "google/siglip2-large-patch16-384",
     "google/siglip2-base-patch16-384",
+)
+
+
+# Offered in Settings > Better model: (model id, what the user is choosing).
+OFFERED_MODELS = (
+    ("google/siglip2-so400m-patch16-384", "Standard (4.6 GB)"),
+    ("google/siglip2-so400m-patch16-512", "Finer detail (4.6 GB, slower)"),
+    ("google/siglip2-giant-opt-patch16-384", "Largest (7.5 GB, needs an 8 GB graphics card)"),
 )
 
 

@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QListView,
@@ -54,7 +55,7 @@ from photosearch.gui.i18n import tr
 from photosearch.gui.index_dialog import DownloadDialog, IndexDialog
 from photosearch.gui.preview_panel import PreviewPanel
 from photosearch.gui.results_model import RESULT_ROLE, ResultsModel
-from photosearch.gui.settings_dialog import SettingsDialog
+from photosearch.gui.settings_dialog import OFFERED_MODELS, SettingsDialog
 from photosearch.gui.thumb_delegate import ThumbnailDelegate
 from photosearch.gui.workers import (
     BackgroundCall,
@@ -221,6 +222,7 @@ class MainWindow(QMainWindow):
         file_menu.addAction(tr("Quit"), self.close)
         settings_menu = self.menuBar().addMenu(tr("&Settings"))
         self.settings_action = settings_menu.addAction(tr("Settings…"), self.open_settings)
+        self.model_action = settings_menu.addAction(tr("Install a better model…"), self.choose_model)
         help_menu = self.menuBar().addMenu(tr("&Help"))
         help_menu.addAction(tr("About"), self._about)
         if self.context.update_check:
@@ -678,6 +680,25 @@ class MainWindow(QMainWindow):
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.apply_settings(dialog.changes())
         dialog.deleteLater()
+
+    def choose_model(self) -> None:
+        """Offer the stronger models; choosing one downloads it."""
+        if self._searches or self._index_worker is not None or self._downloading is not None:
+            self._show_status(tr("Wait for the current task to finish."))
+            return
+        current = self.context.settings.model_id
+        ids = [model_id for model_id, _label in OFFERED_MODELS]
+        labels = [tr(label) for _model_id, label in OFFERED_MODELS]
+        label, accepted = QInputDialog.getItem(
+            self,
+            tr("Install a better model…"),
+            tr("The chosen model is downloaded now. Then index your folder again."),
+            labels,
+            ids.index(current) if current in ids else 0,
+            False,
+        )
+        if accepted and ids[labels.index(label)] != current:
+            self.apply_settings({"model_id": ids[labels.index(label)]})
 
     def apply_settings(self, changes: dict) -> None:
         """Save changed settings and use them at once (language after a restart)."""

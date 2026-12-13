@@ -158,3 +158,8 @@ Windows.
 capture date (index the folder first). Only byte-identical copies are ticked in
 advance. Ticked files are moved to the system trash after a confirmation; nothing
 is ever deleted permanently.
+
+## Better models
+
+**Settings > Install a better model…** downloads a stronger SigLIP 2 model
+(512 px or "giant"). Index the folder again afterwards.

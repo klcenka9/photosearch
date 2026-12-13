@@ -64,6 +64,13 @@ CZECH = {
     "Settings…": "Nastavení…",
     "&Help": "Nápo&věda",
     "About": "O aplikaci",
+    "Install a better model…": "Doinstalovat lepší model…",
+    "The chosen model is downloaded now. Then index your folder again.":
+        "Vybraný model se teď stáhne. Potom složku znovu zaindexujte.",
+    "Standard (4.6 GB)": "Standardní (4,6 GB)",
+    "Finer detail (4.6 GB, slower)": "Jemnější detaily (4,6 GB, pomalejší)",
+    "Largest (7.5 GB, needs an 8 GB graphics card)": "Největší (7,5 GB, chce grafickou kartu s 8 GB)",
+    "Wait for the current task to finish.": "Počkejte na dokončení probíhající úlohy.",
     "Find duplicates…": "Najít duplicity…",
     "Duplicate photos": "Duplicitní fotky",
     "Same file size": "Stejná velikost souboru",

@@ -72,4 +72,6 @@ def download(update: Update, folder: Path | None = None) -> Path:
 
 def install(installer: Path) -> None:
     """Start the installer; the application must quit right after."""
-    subprocess.Popen([str(installer), "/SILENT", "/NORESTART", "/UPDATE"])
+    # The closing application may still hold its files: let the installer end it.
+    flags = ["/SILENT", "/NORESTART", "/FORCECLOSEAPPLICATIONS", "/NORESTARTAPPLICATIONS"]
+    subprocess.Popen([str(installer), *flags, "/UPDATE"])

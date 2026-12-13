@@ -104,6 +104,21 @@ jobs:
           if ($exited) { Write-Host "The window closed by itself."; exit 1 }
           if (Select-String -Path $log -Pattern Traceback) { exit 1 }
 
+      - name: Update it while it is running
+        run: |
+          $exe = "$env:LOCALAPPDATA\Programs\PhotoSearch\PhotoSearch.exe"
+          $old = Start-Process $exe -PassThru
+          Start-Sleep -Seconds 20
+          $flags = "/SILENT", "/NORESTART", "/FORCECLOSEAPPLICATIONS", "/NORESTARTAPPLICATIONS", "/UPDATE"
+          $setup = Start-Process installer-output\PhotoSearch-Setup.exe -ArgumentList $flags -PassThru
+          if (-not $setup.WaitForExit(600000)) { Write-Host "The installer hangs."; exit 1 }
+          Start-Sleep -Seconds 20
+          $running = @(Get-Process PhotoSearch -ErrorAction SilentlyContinue)
+          Write-Host "Running after the update: $($running.Count); old one exited: $($old.HasExited)"
+          if ($setup.ExitCode -ne 0 -or $running.Count -ne 1 -or -not $old.HasExited) { exit 1 }
+          $running | Stop-Process
+          Start-Sleep -Seconds 5
+
       - name: Uninstall it
         run: |
           $dir = "$env:LOCALAPPDATA\Programs\PhotoSearch"

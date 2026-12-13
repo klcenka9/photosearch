@@ -9,7 +9,7 @@ on:
         description: PyTorch build (cu126 and cu130 use an NVIDIA GPU)
         type: choice
         options: [cu126, cu130, cpu]
-        default: cu126
+        default: cu130
 
 permissions:
   contents: write

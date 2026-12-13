@@ -19,6 +19,7 @@ PyTorch with CUDA.
 
 - The `cu130` build needs NVIDIA driver 580 or newer. With an older driver use
   `.../whl/cu126`; without an NVIDIA card use `.../whl/cpu`.
+  RTX 50xx cards need `cu130`: `cu126` does not support them.
 - On distributions whose `python3` is newer than 3.13, `uv venv -p 3.12` and
   `uv pip install` work in place of the commands above.
 
